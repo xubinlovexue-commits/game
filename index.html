@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>井字棋 · 大灰狼 vs 喜洋洋</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #a8e063 0%, #56ab2f 100%);
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .card {
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 26px 30px 30px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    text-align: center;
+    width: 360px;
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 21px;
+    color: #333;
+  }
+  .sub {
+    color: #888;
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+  .turn-indicator {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    background: #f5f9f0;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 16px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #444;
+  }
+  .turn-indicator .icon { font-size: 22px; }
+  .scoreboard {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 14px;
+    padding: 0 6px;
+  }
+  .scoreboard div span { font-weight: 700; color: #333; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 18px;
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 42px;
+    background: #f0f4ea;
+    border-radius: 12px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  .cell:hover { background: #e2ecd6; }
+  .cell.filled { cursor: default; }
+  .cell.filled:hover { background: #f0f4ea; }
+  .cell.win { background: #ffe58a; }
+  .status {
+    min-height: 22px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #2e7d32;
+    margin-bottom: 14px;
+  }
+  .btns { display: flex; gap: 10px; }
+  button {
+    flex: 1;
+    padding: 10px 0;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #56ab2f;
+    color: #fff;
+    transition: background 0.15s ease;
+  }
+  button:hover { background: #43871f; }
+  button.secondary { background: #eee; color: #555; }
+  button.secondary:hover { background: #ddd; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🐺 大灰狼 VS 喜洋洋 🐑</h1>
+  <div class="sub">双人对战井字棋，轮流落子，三子连线获胜</div>
+
+  <div class="turn-indicator" id="turnIndicator">
+    <span class="icon">🐑</span> 轮到喜洋洋落子
+  </div>
+
+  <div class="scoreboard">
+    <div>🐺 大灰狼：<span id="wolfScore">0</span></div>
+    <div>平局：<span id="drawScore">0</span></div>
+    <div>🐑 喜洋洋：<span id="sheepScore">0</span></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="status" id="status"></div>
+
+  <div class="btns">
+    <button id="restartBtn">🔄 再来一局</button>
+    <button class="secondary" id="resetScoreBtn">清空比分</button>
+  </div>
+</div>
+
+<script>
+const SHEEP = 'sheep';
+const WOLF = 'wolf';
+const ICON = { sheep: '🐑', wolf: '🐺' };
+const NAME = { sheep: '喜洋洋', wolf: '大灰狼' };
+
+let board = Array(9).fill(null);
+let current = SHEEP; // 喜洋洋先手
+let gameOver = false;
+let scores = { sheep: 0, wolf: 0, draw: 0 };
+
+const gridEl = document.getElementById('grid');
+const statusEl = document.getElementById('status');
+const turnEl = document.getElementById('turnIndicator');
+const wolfScoreEl = document.getElementById('wolfScore');
+const sheepScoreEl = document.getElementById('sheepScore');
+const drawScoreEl = document.getElementById('drawScore');
+
+const WIN_LINES = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+function render() {
+  gridEl.innerHTML = '';
+  board.forEach((val, idx) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + (val ? ' filled' : '');
+    if (val) cell.textContent = ICON[val];
+    cell.addEventListener('click', () => handleClick(idx));
+    gridEl.appendChild(cell);
+  });
+  turnEl.innerHTML = `<span class="icon">${ICON[current]}</span> 轮到${NAME[current]}落子`;
+}
+
+function handleClick(idx) {
+  if (gameOver || board[idx]) return;
+  board[idx] = current;
+  const winLine = checkWin(current);
+  if (winLine) {
+    gameOver = true;
+    statusEl.textContent = `🎉 ${NAME[current]} 获胜！`;
+    scores[current]++;
+    updateScores();
+    render();
+    highlightWin(winLine);
+    return;
+  }
+  if (board.every(c => c)) {
+    gameOver = true;
+    statusEl.textContent = '🤝 平局！';
+    scores.draw++;
+    updateScores();
+    render();
+    return;
+  }
+  current = current === SHEEP ? WOLF : SHEEP;
+  render();
+}
+
+function checkWin(player) {
+  return WIN_LINES.find(line => line.every(i => board[i] === player)) || null;
+}
+
+function highlightWin(line) {
+  const cells = gridEl.querySelectorAll('.cell');
+  line.forEach(i => cells[i].classList.add('win'));
+}
+
+function updateScores() {
+  wolfScoreEl.textContent = scores.wolf;
+  sheepScoreEl.textContent = scores.sheep;
+  drawScoreEl.textContent = scores.draw;
+}
+
+function restart() {
+  board = Array(9).fill(null);
+  current = SHEEP;
+  gameOver = false;
+  statusEl.textContent = '';
+  render();
+}
+
+document.getElementById('restartBtn').addEventListener('click', restart);
+document.getElementById('resetScoreBtn').addEventListener('click', () => {
+  scores = { sheep: 0, wolf: 0, draw: 0 };
+  updateScores();
+  restart();
+});
+
+render();
+</script>
+</body>
+</html>
